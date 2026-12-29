@@ -8,6 +8,8 @@ if (!gl) caps.err = 'The browser would not start 3D graphics (WebGL 2).\n\n1. Cl
 else if (!gl.getExtension('EXT_color_buffer_float')) { caps.ok = false; caps.err = 'This graphics chip cannot draw to HDR textures, which the game needs.'; }
 else {
   gl.getExtension('OES_texture_float_linear'); gl.getExtension('EXT_float_blend');
+  // Direct3D takes 'flat' values from the first corner; asking for the same saves the browser a slow detour
+  const pv = gl.getExtension('WEBGL_provoking_vertex'); if (pv) pv.provokingVertexWEBGL(pv.FIRST_VERTEX_CONVENTION_WEBGL);
   caps.aniso = gl.getExtension('EXT_texture_filter_anisotropic'); caps.timer = gl.getExtension('EXT_disjoint_timer_query_webgl2'); caps.par = gl.getExtension('KHR_parallel_shader_compile');
   const d = gl.getExtension('WEBGL_debug_renderer_info'); caps.gpu = d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : 'unknown';
 }
