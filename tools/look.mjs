@@ -1,0 +1,4 @@
+// Pictures of the real game: node tools/look.mjs '[["js", "file.jpg"], ...]' [w h]. Build first.
+import { open } from './shot.mjs'; const [list, w = 1280, h = 720] = process.argv.slice(2), g = await open({ query: 'test=1&q=high', w: +w, h: +h });
+await g.eval(`window.at=(x,z,o={})=>{T.start(null);T.go('play');const W=T.W;Object.assign(W.hero,{x,z,top:z});T.S.reset(W);if(o.calm)W.foes.length=0;};window.run=(s,I={})=>{const n=Math.round(s*60);T.I={x:0,...I};for(let i=0;i<n;i++){T.step(1/60,i<n-10);if(I.once)T.I={...T.I,J:0,F:0,use:0}}T.I=null}`);
+for (const [js, f] of JSON.parse(list)) try { await g.eval(js + ';null'); await g.shot(f); console.log(f, await g.eval('T.G.state+" "+T.W.hero.st+" "+T.W.hero.x.toFixed(1)')); } catch (e) { console.log(f, e.message.slice(0, 500)); } const L = [...new Set(g.logs.filter(l => !/ReadPixels|GPU stall/.test(l)))]; if (L.length) console.log(L.join('\n').slice(0, 2500)); g.close(); setTimeout(() => process.exit(0), 300);

@@ -1,10 +1,14 @@
 // How a person moves: weight in the wind-ups, forgiveness in the timing. No drawing here, so it can be tested alone.
 // x runs along the street, z is up, (x, z) is the point between the feet. A room is a list of solid boxes.
 const { min, max, abs, sign } = Math;
-export const HW = .42, TALL = 3.1, LOW = 1.6, STEP = 1 / 60;
+export const HW = .42;
+export const TALL = 3.1;
+export const LOW = 1.6;
+export const STEP = 1 / 60;
 export const V = { walk: 3.3, run: 8.4, acc: 30, brake: 24, roll: 9.2, g: 27, upZ: 11.4, hopX: 6.4, hopZ: 8.6, leapX: 10.2, leapZ: 9.6, max: 24 };
 export const T = { crouchJump: .09, hop: .10, turn: .16, roll: .56, climb: .72, vault: .46, down: .60, land: .12, hard: .55, buffer: .16, coyote: .10 };
-export const SAFE = 7.5, DEADLY = 13; // fall heights: below SAFE no harm, above DEADLY nobody gets up
+export const DEADLY = 13;
+export const SAFE = 7.5; // fall heights: below SAFE no harm, above DEADLY nobody gets up
 export class Room {
   constructor(solids) { this.s = solids.map(b => ({ on: true, ...b })); }
   hit(x0, z0, x1, z1) { for (const b of this.s) if (b.on && x1 > b.x0 && x0 < b.x1 && z1 > b.z0 && z0 < b.z1) return b; return null; }
@@ -19,7 +23,7 @@ export class Body {
   constructor(x, z, face = 1) { Object.assign(this, { x, z, vx: 0, vz: 0, face, st: 'idle', t: 0, low: false, top: z, jb: 0, air: 0, on: null, ev: [], hurt: 0, ledge: null }); }
   get h() { return this.low || this.st === 'roll' ? LOW : TALL; }
   get grounded() { return !['jump', 'fall', 'hang', 'climb', 'down', 'vault'].includes(this.st); }
-  go(st) { this.st = st; this.t = 0; }
+  go(st) { this.st = st; this.t = 0; this.lowest = -1e9; }
   say(e, o = {}) { this.ev.push({ e, x: this.x, z: this.z, ...o }); }
   free(R, x, z, h = this.h) { return !R.hit(x - HW, z + .02, x + HW, z + h); }
   slide(R, dx) { // sideways, up small steps, stopped by walls
@@ -55,12 +59,12 @@ export class Body {
   airborne(R, I, ix, dt) {
     if (this.low && this.free(R, this.x, this.z, TALL)) this.low = false; this.vz = max(-V.max, this.vz - V.g * dt); if (this.kind === 'up' && this.st === 'jump' && ix) this.vx += ix * 7 * dt; const wall = !this.slide(R, this.vx * dt); this.top = max(this.top, this.z);
     // hands go out for any edge ahead, on the way up late, on the way down always, unless down is held
-    if (!I.down && this.vz < 5.5) { const L = R.ledge(this.x, this.z, this.face); if (L) { this.ledge = L; this.x = L.x - L.dir * (HW + .02); this.z = L.z - 3.4; this.vx = this.vz = 0; this.go(this.free(R, this.x, this.z) ? 'hang' : 'climb'); this.say('catch'); return; } } if (wall && this.kind !== 'up') this.say('bump');
+    if (!I.down && this.vz < 5.5) { const L = R.ledge(this.x, this.z, this.face); if (L) { const z0 = this.z; this.ledge = L; this.x = L.x - L.dir * (HW + .02); this.z = L.z - 3.4; this.vx = this.vz = 0; const room = this.free(R, this.x, this.z); this.go(room ? 'hang' : 'climb'); if (!room) this.lowest = this.z = max(this.z, z0); this.say('catch'); return; } } if (wall && this.kind !== 'up') this.say('bump');
     let nz = this.z + this.vz * dt; if (this.vz > 0) { if (!this.free(R, this.x, nz)) { this.vz = 0; nz = this.z; } this.z = nz; } else { const f = R.floor(this.x, this.z, nz); if (f) this.touch(f, I); else { this.z = nz; if (this.st === 'jump' && this.vz < -9) this.go('fall'); } }
   }
   touch(f, I) { const d = this.top - f.z1, soft = f.soft; this.z = f.z1; this.on = f; this.vz = 0; this.air = 0; this.top = this.z; this.say('land', { d }); if (d > DEADLY && !soft) { this.vx = 0; this.hurt = 99; this.go('hard'); } else if (d > SAFE && !soft) { if (I.down && abs(this.vx) > 4) { this.low = true; this.go('roll'); this.say('roll'); } else { this.vx = 0; this.hurt = 1; this.go('hard'); } } else { if (!I.x) this.vx = 0; this.go('land'); } }
   hang(R, I, ix) { const L = this.ledge; if (!L.b.on) { this.go('fall'); return; } this.x = (L.dir > 0 ? L.b.x0 : L.b.x1) - L.dir * (HW + .02); this.z = L.b.z1 - 3.4; if (this.t < .12) return; if (I.up || this.jb && ix !== -this.face || ix === this.face) { this.jb = 0; this.go('climb'); this.say('climb'); } else if (this.jb && ix === -this.face) { this.jb = 0; this.face = ix; this.kind = 'hop'; this.launch(); } else if (I.down && this.t > .28) { this.top = this.z; this.vz = 0; this.go('fall'); this.say('letgo'); const f = R.floor(this.x, this.z + 1.2, this.z - 1); if (f) this.touch(f, I); else this.z -= 1; } }
   // up onto anything between knee and chest height, one hand down
   vault(R) { const L = this.ledge, u = min(1, this.t / T.vault), a = min(1, u / .6), b = max(0, (u - .4) / .6), z = L.b.z1; this.z = this.sz + (z - this.sz) * a * (2 - a); this.x = this.sx + ((L.dir > 0 ? L.b.x0 : L.b.x1) + L.dir * (HW + .1) - this.sx) * b * b * (3 - 2 * b); if (u >= 1) { this.z = z; this.on = L.b; this.air = 0; this.top = z; this.low = !this.free(R, this.x, z, TALL); this.go(this.low ? 'crouch' : 'idle'); } }
-  climb(R) { const L = this.ledge, up = this.st === 'climb', u = min(1, this.t / (up ? T.climb : T.down)), k = up ? u : 1 - u, e = L.dir > 0 ? L.b.x0 : L.b.x1, z = L.b.z1, x0 = e - L.dir * (HW + .02), x1 = up ? e + L.dir * (HW + .1) : this.sx, a = min(1, k / .65), b = max(0, (k - .5) / .5); this.z = z - 3.4 * (1 - a * a * (3 - 2 * a)); this.x = x0 + (x1 - x0) * b * b * (3 - 2 * b); if (u >= 1) { if (up) { this.z = z; this.on = L.b; this.vx = 0; this.air = 0; this.top = z; this.low = !this.free(R, this.x, z, TALL); this.go(this.low ? 'crouch' : 'idle'); } else { this.go('hang'); } } }
+  climb(R) { const L = this.ledge, up = this.st === 'climb', u = min(1, this.t / (up ? T.climb : T.down)), k = up ? u : 1 - u, e = L.dir > 0 ? L.b.x0 : L.b.x1, z = L.b.z1, x0 = e - L.dir * (HW + .02), x1 = up ? e + L.dir * (HW + .1) : this.sx, a = min(1, k / .65), b = max(0, (k - .5) / .5); this.z = max(this.lowest, z - 3.4 * (1 - a * a * (3 - 2 * a))); this.x = x0 + (x1 - x0) * b * b * (3 - 2 * b); if (u >= 1) { if (up) { this.z = z; this.on = L.b; this.vx = 0; this.air = 0; this.top = z; this.low = !this.free(R, this.x, z, TALL); this.go(this.low ? 'crouch' : 'idle'); } else { this.go('hang'); } } }
 }

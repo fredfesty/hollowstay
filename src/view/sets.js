@@ -1,0 +1,23 @@
+// How the places look: everything solid gets a face, then lamps, furniture, and the city hanging behind.
+import { KIND as K } from '../gfx/ground.js'; import { FX } from '../gfx/renderer.js'; import { Scenery, N } from './build.js'; import { sin, floor, lerp } from '../core/math.js';
+const LOOK = {
+  quay: (g, b) => { g.floor(b.x0, b.x1, -1.7, 4.2, b.z1, K.PLANK, [.30, .17, .085]); g.wall(b.x0, b.x1, -1.72, b.z1 - .34, b.z1 + .02, K.PLATE, [.50, .30, .10]); g.wall(b.x0, b.x1, -1.6, b.z0, b.z1 - .34, K.SHUTTER, [.035, .105, .105]); g.side(b.x0, -1.7, 4.2, b.z0, b.z1, -1, K.SHUTTER, [.03, .09, .09]); g.side(b.x1, -1.7, 4.2, b.z0, b.z1, 1, K.SHUTTER, [.03, .09, .09]); },
+  crate: (g, b) => g.box(b.x0, b.x1, -1.0, 1.5, b.z0, b.z1, K.PLANK, [.36, .20, .09], 2.2), freight: (g, b) => { g.box(b.x0, b.x1, -1.2, 2.6, b.z0, b.z1, K.PLATE, [.20, .10, .13], 0, K.SHUTTER, [.17, .055, .085]); g.box(b.x0 - .06, b.x1 + .06, -1.28, 2.6, b.z1 - .22, b.z1 + .02, K.PLATE, [.45, .27, .10]); },
+  wall: (g, b) => g.box(b.x0, b.x1, -2, 5, b.z0 - 3, b.z1, K.PLATE, [.05, .10, .10]), lift: () => { },
+};
+// a street that hangs from the clouds: buildings upside down on their cables
+function hanging(S, x0, x1, y0, y1, n, dim, top) { const { g, R } = S; for (let i = 0; i < n; i++) { const x = lerp(x0, x1, (i + R() * .8) / n), y = lerp(y0, y1, R()), w = 2.5 + R() * 5, h = 6 + R() * 16, z = top * (.3 + R() * .5), c = [[.05, .09, .10], [.10, .05, .08], [.11, .07, .045]][floor(R() * 3)].map(v => v * dim); g.box(x - w, x + w, y, y + w, z - h, z, K.BRICK, c, .42); g.box(x - w * .6, x + w * .6, y, y + w * .7, z - h - 2.4, z - h, K.PLATE, c, 0); g.box(x - .10, x + .10, y + .4, y + .6, z, 90, K.PLATE, [.03, .03, .035]); g.box(x - w * .8, x - w * .8 + .12, y + .4, y + .5, z, 90, K.PLATE, [.03, .03, .035]); g.box(x + w * .8, x + w * .8 + .12, y + .4, y + .5, z, 90, K.PLATE, [.03, .03, .035]); } }
+const base = { gnd: [.09, .055, .07], fillD: N([.6, -.75, .2]), rim: [.55, .30, .42], envR: [.6, .4, .35], fogA: [0, 0, 0], fogK: [0, 0, 0], exp: 1.12, bloom: .26, sat: 1.10, con: 1.06, tint: [1, 1, 1], vig: .32, air: .004, night: 0, wet: 0, grain: .010, ca: .3, refl: 0, reflK: 0, skS: [0, 0, 0, 0], skM: [0, 0, 0, 0], skK: [0, 0, 0], skC: [0, 0, 0], far: 230, wind: [1, .2] };
+export const SETS = {
+  tollgate(P, solids) {
+    const S = new Scenery(7), { g } = S; for (const b of solids) (LOOK[b.look] || LOOK.quay)(g, b);
+    // the arrivals hall: a wall of tall windows on the first stretch, open air after that
+    for (const [a, b, z] of [[-6, 30, 0], [36.2, 62, 0], [119, 156, 7.6]]) { g.wall(a, b, 4.2, z, z + 3.2, K.PANEL, [.055, .19, .18]); g.wall(a, b, 4.25, z + 3.2, z + 10.5, K.GLASS, [.62, .30, .26], .30); g.box(a, b, 3.7, 4.3, z + 10.4, z + 11.1, K.PLATE, [.46, .28, .10]); for (let x = a + 3; x < b; x += 7.5) g.box(x - .3, x + .3, 3.6, 4.3, z, z + 10.4, K.PLATE, [.36, .21, .08]); }
+    for (const x of [1, 9.5, 18, 27, 39, 60, 67, 78, 94, 103, 116, 123, 133, 147]) { const f = solids.filter(b => b.look === 'quay' && b.x0 <= x && b.x1 >= x)[0]; if (!f) continue; S.p('p_lamp', x, 2.6, f.z1); S.l(x, 1.4, f.z1 + 4.6, 10, 26, 13, 4.6, x % 2 ? 0 : .12, 1.4); }
+    S.p('p_board', 12, 3.2, 0); S.l(12, 1.5, 4.4, 5, 7, 4.5, 2); S.p('p_window', 140, 3.6, 7.6); S.l(140, 1.8, 10.2, 7, 20, 11, 4); for (const [m, x, y, r] of [['p_trunk', 6, 2.4, .2], ['p_case', 7.6, 1.9, -.3], ['p_trunk', 22.5, 2.6, -.15], ['p_case', 21, 2.2, .5], ['p_trunk', 41, 2.5, .1], ['p_case', 58, 2.3, -.2]]) S.p(m, x, y, 0, r); for (const x of [64.5, 70, 75.5, 95, 100, 110, 114]) S.p('p_rail', x, 3.9, 2.4);
+    for (const x of [33, 87.4]) { S.p('p_pulley', x, 3.2, 14); g.box(x - 1.15, x - 1.05, 3.1, 3.2, -30, 14, K.PLATE, [.04, .04, .045]); g.box(x + 1.05, x + 1.15, 3.1, 3.2, -30, 14, K.PLATE, [.04, .04, .045]); }
+    hanging(S, -40, 200, 26, 40, 17, 1, 30); hanging(S, -80, 240, 55, 95, 34, .8, 62); g.field(-160, 320, 10, 170, 60, 18, (x, y) => 46 + 5 * sin(x * .05 + y * .03) + 3 * sin(x * .13 - y * .07), K.CLOUD, [.30, .15, .24]);
+    S.each((R, t, cam, W, fx, dt) => { if (Math.random() < dt * 7) fx.add({ k: FX.MOTE, x: cam + (Math.random() - .5) * 30, y: Math.random() * 8 - 3, z: (W ? W.hero.z : 0) - 4 + Math.random() * 12, vx: .7, vz: .12, life: 5, s0: .035, s1: .02, r: 1, g: .75, b: .45, a: .5, layer: 1 }); });
+    S.E = { ...base, L: N([-.55, -.62, .58]), key: [2.5, 1.55, 1.15], sky: [.20, .14, .24], fill: [.22, .20, .32], envK: [1.8, 1.2, 1.0], envS: [.30, .20, .34], fog: [.0032, 0, 30, .5], fogA: [.115, .060, .110], fogK: [.05, .03, .03], skZ: [.085, .035, .10], skH: [.42, .19, .20], far3: [.24, .11, .16], farK: .010 }; S.solid = g.i.length; return S;
+  },
+};
