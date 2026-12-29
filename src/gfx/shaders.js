@@ -96,7 +96,7 @@ export const AOBLUR_FS = `in vec2 uv;out vec2 o;uniform sampler2D uT;uniform vec
 
 const SHADOWFN = `
 uniform sampler2DShadow uSh;uniform mat4 uSVP;uniform float uShT;
-float shad(vec3 P,vec3 N,float nl,float j){vec4 s=uSVP*vec4(P+N*(.045+.10*(1.-nl)),1.);vec3 q=s.xyz*.5+.5;if(any(lessThan(q,vec3(0.)))||any(greaterThan(q,vec3(1.))))return 1.;q.z-=.00035;float r=0.;for(int i=0;i<10;i++){float a=(float(i)+j)*2.39996,l=sqrt((float(i)+.5)/10.)*2.6;r+=texture(uSh,vec3(q.xy+vec2(cos(a),sin(a))*l*uShT,q.z));}return r/10.;}
+float shad(vec3 P,vec3 N,float nl,float j){vec4 s=uSVP*vec4(P+N*(.045+.10*(1.-nl)),1.);vec3 q=s.xyz*.5+.5;if(any(lessThan(q,vec3(0.)))||any(greaterThan(q,vec3(1.))))return 1.;q.z-=.00035;float r=0.;for(int i=0;i<TAPS;i++){float a=(float(i)+j)*2.39996,l=sqrt((float(i)+.5)/float(TAPS))*2.6;r+=texture(uSh,vec3(q.xy+vec2(cos(a),sin(a))*l*uShT,q.z));}return r/float(TAPS);}
 float shad1(vec3 P){vec4 s=uSVP*vec4(P,1.);vec3 q=s.xyz*.5+.5;if(any(lessThan(q.xy,vec2(0.)))||any(greaterThan(q.xy,vec2(1.))))return 1.;return texture(uSh,vec3(q.xy,q.z-.0004));}
 `;
 // light focused by waves: every texel looks up which patch of the surface refracts onto it. Tiles in both directions.

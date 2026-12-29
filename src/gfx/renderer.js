@@ -11,6 +11,8 @@ export const QUALITY = {
   ultra: { scale: 1, fog: 28, shadow: 3072, ao: 1, det: 1024, fire: 2048 },
   high: { scale: 0.9, fog: 18, shadow: 2048, ao: 1, det: 1024, fire: 2048 },
   medium: { scale: 0.72, fog: 12, shadow: 1536, ao: 1, det: 512, fire: 1024, sky: 1024 },
+  // for graphics cards about as old as the web itself: few pixels, short loops, small textures
+  lite: { scale: 0.50, fog: 5, shadow: 768, ao: 0, det: 256, fire: 512, sky: 512, lite: 1, out: 1280 },
   low: { scale: 0.55, fog: 8, shadow: 1024, ao: 0, det: 512, fire: 1024, sky: 1024 },
 };
 
@@ -21,13 +23,13 @@ export class Renderer {
     this.V = m4(); this.P = m4(); this.PJ = m4(); this.VP = m4(); this.VPn = m4(); this.PVP = m4(); this.IVP = m4(); this.IVPn = m4(); this.SV = m4(); this.SP = m4(); this.SVP = m4(); this.reset = true; this.dyn = 1;
     const P = this.p = {};
     P.detH = new Program('detailH', G.DETAIL_H); P.detN = new Program('detailN', G.DETAIL_N); P.env = new Program('env', G.ENV); P.fire = new Program('fire', G.FIRE); P.noise = new Program('noise', G.NOISETEX);
-    P.gbuf = new Program('gbuffer', S.GBUF_FS, S.GBUF_VS); P.shadow = new Program('shadow', S.SHADOW_FS, S.SHADOW_VS); P.gsk = new Program('gbufskin', S.GBUF_FS, S.GBUF_VS, '#define SKIN\n'); P.ssk = new Program('shadowskin', S.SHADOW_FS, S.SHADOW_VS, '#define SKIN\n'); P.ao = new Program('ao', S.AO_FS); P.aob = new Program('aoblur', S.AOBLUR_FS); P.fog = new Program('fog', S.FOG_FS, undefined, `#define STEPS ${this.q.fog}\n`); P.fogup = new Program('fogup', S.FOGUP_FS);
-    P.light = new Program('light', S.LIGHT_FS); P.pl = new Program('points', S.PL_FS, S.PL_VS); P.taa = new Program('taa', S.TAA_FS); P.fx = new Program('fx', S.FX_FS, S.FX_VS); P.dist = new Program('distort', S.DIST_FS, S.DIST_VS); P.down = new Program('down', S.DOWN_FS); P.up = new Program('up', S.UP_FS); P.final = new Program('final', S.FINAL_FS); P.copy = new Program('copy', S.COPY_FS); P.cau = new Program('caustic', S.CAUSTIC_FS); P.grd = new Program('ground', W.GROUND_FS, W.GROUND_VS); P.gsh = new Program('gshadow', W.GSHADOW_FS, W.GSHADOW_VS);
+    P.gbuf = new Program('gbuffer', S.GBUF_FS, S.GBUF_VS); P.shadow = new Program('shadow', S.SHADOW_FS, S.SHADOW_VS); P.gsk = new Program('gbufskin', S.GBUF_FS, S.GBUF_VS, '#define SKIN\n'); P.ssk = new Program('shadowskin', S.SHADOW_FS, S.SHADOW_VS, '#define SKIN\n'); P.ao = new Program('ao', S.AO_FS); P.aob = new Program('aoblur', S.AOBLUR_FS); P.fog = new Program('fog', S.FOG_FS, undefined, `#define TAPS 10\n#define STEPS ${this.q.fog}\n`); P.fogup = new Program('fogup', S.FOGUP_FS);
+    P.light = new Program('light', S.LIGHT_FS, undefined, this.q.lite ? '#define TAPS 4\n' : '#define TAPS 10\n'); P.pl = new Program('points', S.PL_FS, S.PL_VS); P.taa = new Program('taa', S.TAA_FS); P.fx = new Program('fx', S.FX_FS, S.FX_VS); P.dist = new Program('distort', S.DIST_FS, S.DIST_VS); P.down = new Program('down', S.DOWN_FS); P.up = new Program('up', S.UP_FS); P.final = new Program('final', S.FINAL_FS); P.copy = new Program('copy', S.COPY_FS); P.cau = new Program('caustic', S.CAUSTIC_FS); P.grd = new Program('ground', W.GROUND_FS, W.GROUND_VS); P.gsh = new Program('gshadow', W.GSHADOW_FS, W.GSHADOW_VS);
   }
   async init(assets, tick = () => { }) {
     this.loadMeshes(assets); await tick(0.15);
     for (let i = 0; i < programs.length; i++) { let n = 0; while (!programs[i].done() && n++ < 2000) await tick(0.15 + 0.45 * i / programs.length, true); programs[i].finish(); }
-    await tick(0.6); gl.disable(gl.DITHER); this.makeTextures(); await tick(0.9); this.makeBuffers(); this.setShadow(this.q.shadow);
+    await tick(0.6); gl.disable(gl.DITHER); await this.makeTextures(tick); await tick(0.9); this.makeBuffers(); this.setShadow(this.q.shadow);
   }
   // ---------------------------------------------------------------- resources
   loadMeshes(list, skins = null) {
@@ -51,13 +53,13 @@ export class Renderer {
     const mk = (attrs) => { const v = gl.createVertexArray(), b = gl.createBuffer(); gl.bindVertexArray(v); gl.bindBuffer(gl.ARRAY_BUFFER, b); for (let i = 0; i < attrs; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, attrs * 16, i * 16); gl.vertexAttribDivisor(i, 1); } gl.bindVertexArray(null); return { v, b }; };
     this.bD = new Float32Array(384 * 48); this.bT = tex(48, 96, 'rgba32f', { filter: 'nearest' }); this.bN = 0; this.fxV = mk(4); this.lV = mk(2); this.dV = mk(2);
   }
-  makeTextures() {
-    const { det, fire } = this.q, p = this.p, mip = s => floor(Math.log2(s)) + 1, one = (pr, t, u, o) => { const f = fbo([t], null, o); target(f); pr.use(u); tri(); freeFbo(f); }; blend(null); gl.disable(gl.DEPTH_TEST);
+  async makeTextures(tick) {
+    const { det, fire } = this.q, p = this.p, mip = s => floor(Math.log2(s)) + 1, one = async (pr, t, u, o) => { const f = fbo([t], null, o); target(f); pr.use(u); tri(); freeFbo(f); gl.flush(); await tick(.75); }; blend(null); gl.disable(gl.DEPTH_TEST);
     this.det = tex(det, det, 'rgba8', { layers: 8, mips: mip(det), wrap: 'repeat', filter: 'mip', aniso: 4 }); const H = tex(det, det, 'rgba16f', { wrap: 'repeat' });
-    for (let l = 0; l < 8; l++) { one(p.detH, H, { uL: l }); one(p.detN, this.det, { uH: H, uL: l, uN: det }, { layer: l }); } gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.det.t); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); freeTex(H);
-    this.envT = tex(256, 256, 'rgba16f', { mips: 7, filter: 'mip' }); for (let m = 0; m < 7; m++) one(p.env, this.envT, { uR: m / 6 }, { mip: m });
-    this.fire = tex(fire, fire, 'rgba8', { layers: 2 }); for (let l = 0; l < 2; l++) one(p.fire, this.fire, { uSeed: l + 1 }, { layer: l });
-    this.noise = tex(512, 512, 'rgba8', { mips: 10, wrap: 'repeat', filter: 'mip' }); one(p.noise, this.noise, {}); gl.bindTexture(gl.TEXTURE_2D, this.noise.t); gl.generateMipmap(gl.TEXTURE_2D);
+    for (let l = 0; l < 8; l++) { await one(p.detH, H, { uL: l }); await one(p.detN, this.det, { uH: H, uL: l, uN: det }, { layer: l }); } gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.det.t); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); freeTex(H);
+    this.envT = tex(256, 256, 'rgba16f', { mips: 7, filter: 'mip' }); for (let m = 0; m < 7; m++) await one(p.env, this.envT, { uR: m / 6 }, { mip: m });
+    this.fire = tex(fire, fire, 'rgba8', { layers: 2 }); for (let l = 0; l < 2; l++) await one(p.fire, this.fire, { uSeed: l + 1 }, { layer: l });
+    this.noise = tex(512, 512, 'rgba8', { mips: 10, wrap: 'repeat', filter: 'mip' }); await one(p.noise, this.noise, {}); gl.bindTexture(gl.TEXTURE_2D, this.noise.t); gl.generateMipmap(gl.TEXTURE_2D);
     this.cau = tex(512, 512, 'rgba16f', { mips: 10, wrap: 'repeat', filter: 'mip' }); this.cauF = fbo([this.cau]);
   }
   // ---------------------------------------------------------------- the current track: geometry from view/worldmesh.js
@@ -122,7 +124,7 @@ export class Renderer {
     // volumetric light
     const sh = { uSh: this.sh, uSVP: this.SVP, uShT: 1 / this.shN }; target(F.fog); p.fog.use(Object.assign({ uD: T.d, uNoise: this.noise, uIVP: this.IVP, uCam: cam.eye, uFogA: E.fogA, uFogK: E.fogK, uFog: E.fog, uTime: time, uFrame: fr, uWind: E.wind || [1, 0.3], uL: L }, sh, water)); tri();
     // surfaces lit by sun, fill, sky
-    target(F.lit); p.light.use(Object.assign({ uG0: T.g0, uG1: T.g1, uG2: T.g2, uD: T.d, uAO: T.ao0, uEnv: this.envT, uNoise: this.noise, uIVP: this.IVP, uCam: cam.eye, uL: L, uKey: E.key, uSky: E.sky, uGnd: E.gnd, uFillD: E.fillD, uFill: E.fill, uRim: E.rim, uEnvK: E.envK, uEnvS: E.envS, uEnvR: E.envR, uFrame: fr, uTime: time, uDeep: E.deep || [1, 1, 1, 50], uSkZ: E.skZ || [.01, .015, .03], uSkH: E.skH || [.04, .05, .08], uSkK: E.skK || [.1, .1, .12], uSkC: E.skC || [1, 1, 1], uSkS: E.skS || [0, 0, 1, .002], uSkM: E.skM || [0, 0, 1, 0], uPrev: fr & 1 ? T.h0 : T.h1, uPVPc: this.PVP, uVPc: this.VPn, uRf: this.reset ? [0, 0] : [E.refl || 0, E.reflK || 0], uFar: E.far3 || E.skH || [0, 0, 0], uFarK: E.farK || 0 }, sh, water)); tri();
+    target(F.lit); p.light.use(Object.assign({ uG0: T.g0, uG1: T.g1, uG2: T.g2, uD: T.d, uAO: T.ao0, uEnv: this.envT, uNoise: this.noise, uIVP: this.IVP, uCam: cam.eye, uL: L, uKey: E.key, uSky: E.sky, uGnd: E.gnd, uFillD: E.fillD, uFill: E.fill, uRim: E.rim, uEnvK: E.envK, uEnvS: E.envS, uEnvR: E.envR, uFrame: fr, uTime: time, uDeep: E.deep || [1, 1, 1, 50], uSkZ: E.skZ || [.01, .015, .03], uSkH: E.skH || [.04, .05, .08], uSkK: E.skK || [.1, .1, .12], uSkC: E.skC || [1, 1, 1], uSkS: E.skS || [0, 0, 1, .002], uSkM: E.skM || [0, 0, 1, 0], uPrev: fr & 1 ? T.h0 : T.h1, uPVPc: this.PVP, uVPc: this.VPn, uRf: this.reset || this.q.lite ? [0, 0] : [E.refl || 0, E.reflK || 0], uFar: E.far3 || E.skH || [0, 0, 0], uFarK: E.farK || 0 }, sh, water)); tri();
     gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.SRC_ALPHA, gl.ZERO, gl.ONE); p.fogup.use({ uT: T.fog, uAO: T.ao0, uD: T.d, uPx: [2 / w, 2 / h], uZ: Z }); tri();
     // point lights
     if (this.lN) { blend('add'); gl.bindVertexArray(this.lV.v); gl.bindBuffer(gl.ARRAY_BUFFER, this.lV.b); gl.bufferData(gl.ARRAY_BUFFER, this.lA.subarray(0, this.lN * 8), gl.DYNAMIC_DRAW); p.pl.use({ uV: this.V, uPr: [this.P[0], this.P[5]], uG0: T.g0, uG1: T.g1, uD: T.d, uAO: T.ao0, uFogT: T.fog, uIVP: this.IVP, uCam: cam.eye, uPx: px, uAir: E.air ?? 0.008 }); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.lN); gl.bindVertexArray(null); }
