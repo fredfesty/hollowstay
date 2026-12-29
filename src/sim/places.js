@@ -112,7 +112,3 @@ export const PLACES = [{
   checks: [3, 45, 58, 71, 105, 128],
   talk: {},
 }];
-export const ENDINGS = {
-  vault: ['The hook opens. Three hundred tons of other people\'s money goes down into the plum-coloured dark, and never lands.', 'All along Lantern Row the lamps swing once, and settle. The city rises by the breadth of a hand.', 'The Mutual closed on the Monday. By the Friday the riggers had opened a new one, with one rule: every weight is written down where people can read it.', 'Odile Marrack filed the last claim herself. Cause of loss: honesty. Paid in full, and on time.'],
-  row: ['She leaves both hooks shut, and rings the storm bell with her own two hands until all of Lantern Row is awake.', 'It takes the whole night. Nessa carries her mother. Tib carries the cat. Ansel goes last, with one palm on the wall, listening.', 'At first light Stay Four lets go. The street falls empty, and it takes the vault down with it.', 'Nobody was hurt. In the box marked CAUSE, Odile wrote one word, and underlined it twice: "Known."'],
-};
