@@ -6,7 +6,11 @@ float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))
 float sat(float x){return clamp(x,0.,1.);}
 `;
 export const TRI_FN = COM + `
-vec4 tri(sampler2DArray D,vec3 p,vec3 b,float l,out vec3 dn){vec4 x=texture(D,vec3(p.yz,l)),y=texture(D,vec3(p.zx,l)),z=texture(D,vec3(p.xy,l));
+vec4 tri(sampler2DArray D,vec3 p,vec3 b,float l,out vec3 dn){
+#ifdef LITE
+bool X=b.x>b.y&&b.x>b.z,Yy=!X&&b.y>b.z;vec4 q=texture(D,vec3(X?p.yz:Yy?p.zx:p.xy,l));vec2 k=q.xy*2.-1.;dn=X?vec3(0.,k):Yy?vec3(k.y,0.,k.x):vec3(k,0.);return q;
+#endif
+vec4 x=texture(D,vec3(p.yz,l)),y=texture(D,vec3(p.zx,l)),z=texture(D,vec3(p.xy,l));
  vec2 a=x.xy*2.-1.,c=y.xy*2.-1.,d=z.xy*2.-1.;dn=vec3(0.,a)*b.x+vec3(c.y,0.,c.x)*b.y+vec3(d,0.)*b.z;return x*b.x+y*b.y+z*b.z;}
 `;
 const DEFORM = `
@@ -49,7 +53,11 @@ export const GBUF_FS = COM + FLAT + `
 in vec3 vP,vN,vNo;in vec4 vCol;in vec3 vPar;flat in ivec2 vLK;in vec4 vC,vQ;flat in vec4 vI;FL in vec3 vR0,vR1,vR2;in vec3 vW;flat in vec4 vT,vU;
 layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;layout(location=2) out vec3 o2;layout(location=3) out vec2 o3;
 uniform sampler2DArray uDet;uniform sampler2D uNoise;uniform float uTime,uClip;uniform vec3 uCam;
-vec4 tri(vec3 p,vec3 b,float l,out vec3 dn){vec4 x=texture(uDet,vec3(p.yz,l)),y=texture(uDet,vec3(p.zx,l)),z=texture(uDet,vec3(p.xy,l));
+vec4 tri(vec3 p,vec3 b,float l,out vec3 dn){
+#ifdef LITE
+bool X=b.x>b.y&&b.x>b.z,Yy=!X&&b.y>b.z;vec4 q=texture(uDet,vec3(X?p.yz:Yy?p.zx:p.xy,l));vec2 k=q.xy*2.-1.;dn=X?vec3(0.,k):Yy?vec3(k.y,0.,k.x):vec3(k,0.);return q;
+#endif
+vec4 x=texture(uDet,vec3(p.yz,l)),y=texture(uDet,vec3(p.zx,l)),z=texture(uDet,vec3(p.xy,l));
  vec2 a=x.xy*2.-1.,c=y.xy*2.-1.,d=z.xy*2.-1.;dn=vec3(0.,a)*b.x+vec3(c.y,0.,c.x)*b.y+vec3(d,0.)*b.z;return x*b.x+y*b.y+z*b.z;}
 void main(){
  if(vI.x<-.5){float a=-vI.x-1.;if(ign(gl_FragCoord.xy)>a)discard;}
@@ -155,7 +163,11 @@ void main(){vec2 uv=gl_FragCoord.xy*uPx;float d=texture(uD,uv).r;vec4 h=uIVP*vec
   float T=texture(uFogT,uv).a;c+=lit(N,-D,L,alb*(1.-g0.a),mix(vec3(.04),alb,g0.a),max(g1.z,.12),org)*vC.rgb*a*T*mix(.3,1.,ao)*3.;}}
  o=vec4(c,0.);}`;
 export const FOGUP_FS = `in vec2 uv;out vec4 o;uniform sampler2D uT,uAO,uD;uniform vec2 uPx,uZ;float lin(float d){return uZ.x*uZ.y/(uZ.y-d*(uZ.y-uZ.x));}
-void main(){float z=min(lin(texture(uD,uv).r),1e4);vec4 s=vec4(0);float w=0.;for(int i=0;i<9;i++){vec2 q=uv+vec2(i%3-1,i/3-1)*uPx;float k=1./(.04+abs(texture(uAO,q).y-z)/z)*(i==4?2.:1.);s+=texture(uT,q)*k;w+=k;}o=s/w;}`;
+void main(){
+#ifdef LITE
+o=texture(uT,uv);return;
+#endif
+float z=min(lin(texture(uD,uv).r),1e4);vec4 s=vec4(0);float w=0.;for(int i=0;i<9;i++){vec2 q=uv+vec2(i%3-1,i/3-1)*uPx;float k=1./(.04+abs(texture(uAO,q).y-z)/z)*(i==4?2.:1.);s+=texture(uT,q)*k;w+=k;}o=s/w;}`;
 
 export const TAA_FS = `in vec2 uv;out vec4 o;uniform sampler2D uC,uH,uVel,uD;uniform vec2 uPx;uniform float uReset;
 vec3 Y(vec3 c){return vec3(dot(c,vec3(.25,.5,.25)),dot(c,vec3(.5,0.,-.5)),dot(c,vec3(-.25,.5,-.25)));}vec3 R(vec3 c){return vec3(c.x+c.y-c.z,c.x+c.z,c.x-c.y-c.z);}
@@ -163,9 +175,20 @@ vec3 tm(vec3 c){return c/(1.+max(c.r,max(c.g,c.b)));}vec3 it(vec3 c){return c/ma
 vec3 cr(vec2 p){vec2 sz=1./uPx,q=p*sz-.5,f=fract(q),b=floor(q)+.5;vec2 w0=f*(-.5+f*(1.-.5*f)),w1=1.+f*f*(-2.5+1.5*f),w2=f*(.5+f*(2.-1.5*f)),w3=f*f*(-.5+.5*f),w=w1+w2,o2=w2/w,a=(b-1.)*uPx,c=(b+2.)*uPx,m=(b+o2)*uPx;
  vec3 s=texture(uH,vec2(m.x,a.y)).rgb*w.x*w0.y+texture(uH,vec2(a.x,m.y)).rgb*w0.x*w.y+texture(uH,m).rgb*w.x*w.y+texture(uH,vec2(c.x,m.y)).rgb*w3.x*w.y+texture(uH,vec2(m.x,c.y)).rgb*w.x*w3.y;float t=w.x*w0.y+w0.x*w.y+w.x*w.y+w3.x*w.y+w.x*w3.y;return max(s/t,0.);}
 void main(){vec3 c=texture(uC,uv).rgb;if(uReset>.5){o=vec4(c,1.);return;}vec2 best=vec2(0);float bd=2.;vec3 m1=vec3(0),m2=vec3(0);
- for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 q=vec2(x,y)*uPx;float d=texture(uD,uv+q).r;if(d<bd){bd=d;best=q;}vec3 s=Y(tm(texture(uC,uv+q).rgb));m1+=s;m2+=s*s;}
+ 
+#ifdef LITE
+for(int i=0;i<5;i++){vec2 q=vec2(i==1?-1:i==2?1:0,i==3?-1:i==4?1:0)*uPx;float d=texture(uD,uv+q).r;if(d<bd){bd=d;best=q;}vec3 s=Y(tm(texture(uC,uv+q).rgb));m1+=s;m2+=s*s;}m1*=1.8;m2*=1.8;
+#else
+for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 q=vec2(x,y)*uPx;float d=texture(uD,uv+q).r;if(d<bd){bd=d;best=q;}vec3 s=Y(tm(texture(uC,uv+q).rgb));m1+=s;m2+=s*s;}
+#endif
  vec2 v=texture(uVel,uv+best).xy,h=uv-v;if(any(lessThan(h,vec2(0)))||any(greaterThan(h,vec2(1)))){o=vec4(c,1.);return;}
- m1/=9.;vec3 sg=sqrt(max(m2/9.-m1*m1,0.));vec3 H=Y(tm(cr(h))),e=sg*1.15+.002,k=H-m1,u=abs(k/e);float mm=max(u.x,max(u.y,u.z));if(mm>1.)H=m1+k/mm;
+ m1/=9.;vec3 sg=sqrt(max(m2/9.-m1*m1,0.));
+#ifdef LITE
+vec3 H=Y(tm(texture(uH,h).rgb))
+#else
+vec3 H=Y(tm(cr(h)))
+#endif
+,e=sg*1.15+.002,k=H-m1,u=abs(k/e);float mm=max(u.x,max(u.y,u.z));if(mm>1.)H=m1+k/mm;
  vec3 C=Y(tm(c));float a=mix(.085,.22,clamp(length(v/uPx)*.03,0.,1.));o=vec4(it(clamp(R(mix(H,C,a)),0.,.999)),1.);}`;
 
 // all sprites, beams and particles
@@ -222,7 +245,11 @@ export const UP_FS = `in vec2 uv;out vec4 o;uniform sampler2D uT;uniform vec2 uP
 
 export const FINAL_FS = COM + `in vec2 uv;out vec4 o;uniform sampler2D uT,uB,uDs;uniform vec2 uPx,uRes;uniform vec3 uTint,uLift;uniform float uExp,uBl,uCa,uVig,uSat,uCon,uGrain,uTime,uFade,uFlash,uCrt,uSharp,uWob;uniform vec3 uFlashC;
 vec3 aces(vec3 v){v=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777)*v;vec3 a=v*(v+.0245786)-.000090537,b=v*(.983729*v+.4329510)+.238081;v=a/b;return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*v,0.,1.);}
-vec3 smp(vec2 p,vec2 ca){return vec3(texture(uT,p+ca).r,texture(uT,p).g,texture(uT,p-ca).b);}
+vec3 smp(vec2 p,vec2 ca){
+#ifdef LITE
+return texture(uT,p).rgb;
+#endif
+return vec3(texture(uT,p+ca).r,texture(uT,p).g,texture(uT,p-ca).b);}
 void main(){vec2 p=uv;if(uCrt>.5){vec2 c=p*2.-1.;c*=1.+.028*dot(c.yx,c.yx)*vec2(1.,1.25);p=c*.5+.5;if(any(lessThan(p,vec2(0)))||any(greaterThan(p,vec2(1)))){o=vec4(0,0,0,1);return;}}
  if(uWob>0.)p+=uWob*vec2(sin(p.y*19.+uTime*1.35)+.5*sin(p.y*43.-uTime*2.2+p.x*7.),cos(p.x*23.+uTime*1.15)+.5*sin(p.x*51.+uTime*1.9))*.001;
  vec2 d=texture(uDs,p).xy;p+=d;vec2 c=p-.5;float r2=dot(c,c);vec2 ca=c*r2*uCa*.007+d*.03;vec3 h=smp(p,ca);

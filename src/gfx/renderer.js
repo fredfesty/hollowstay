@@ -12,7 +12,7 @@ export const QUALITY = {
   high: { scale: 0.9, fog: 18, shadow: 2048, ao: 1, det: 1024, fire: 2048 },
   medium: { scale: 0.72, fog: 12, shadow: 1536, ao: 1, det: 512, fire: 1024, sky: 1024 },
   // for graphics cards about as old as the web itself: few pixels, short loops, small textures
-  lite: { scale: 0.50, fog: 5, shadow: 768, ao: 0, det: 256, fire: 512, sky: 512, lite: 1, out: 1280 },
+  lite: { scale: 0.60, fog: 5, shadow: 768, ao: 0, det: 256, fire: 512, sky: 512, lite: 1, out: 960 },
   low: { scale: 0.55, fog: 8, shadow: 1024, ao: 0, det: 512, fire: 1024, sky: 1024 },
 };
 
@@ -21,10 +21,10 @@ export class Renderer {
     this.canvas = canvas; this.q = Object.assign({}, QUALITY[quality]); this.quality = quality; this.meshes = {}; this.lists = new Map(); this.frame = 0; this.stats = { gpu: 0 };
     this.fxA = [new Float32Array(FXN * 4096), new Float32Array(FXN * 2048), new Float32Array(FXN * 4096)]; this.fxN = [0, 0, 0]; this.lA = new Float32Array(8 * 256); this.lN = 0; this.dA = new Float32Array(8 * 64); this.dN = 0;
     this.V = m4(); this.P = m4(); this.PJ = m4(); this.VP = m4(); this.VPn = m4(); this.PVP = m4(); this.IVP = m4(); this.IVPn = m4(); this.SV = m4(); this.SP = m4(); this.SVP = m4(); this.reset = true; this.dyn = 1;
-    const P = this.p = {};
+    const P = this.p = {}, LT = this.q.lite ? '#define LITE\n' : '';
     P.detH = new Program('detailH', G.DETAIL_H); P.detN = new Program('detailN', G.DETAIL_N); P.env = new Program('env', G.ENV); P.fire = new Program('fire', G.FIRE); P.noise = new Program('noise', G.NOISETEX);
-    P.gbuf = new Program('gbuffer', S.GBUF_FS, S.GBUF_VS); P.shadow = new Program('shadow', S.SHADOW_FS, S.SHADOW_VS); P.gsk = new Program('gbufskin', S.GBUF_FS, S.GBUF_VS, '#define SKIN\n'); P.ssk = new Program('shadowskin', S.SHADOW_FS, S.SHADOW_VS, '#define SKIN\n'); P.ao = new Program('ao', S.AO_FS); P.aob = new Program('aoblur', S.AOBLUR_FS); P.fog = new Program('fog', S.FOG_FS, undefined, `#define TAPS 10\n#define STEPS ${this.q.fog}\n`); P.fogup = new Program('fogup', S.FOGUP_FS);
-    P.light = new Program('light', S.LIGHT_FS, undefined, this.q.lite ? '#define TAPS 4\n' : '#define TAPS 10\n'); P.pl = new Program('points', S.PL_FS, S.PL_VS); P.taa = new Program('taa', S.TAA_FS); P.fx = new Program('fx', S.FX_FS, S.FX_VS); P.dist = new Program('distort', S.DIST_FS, S.DIST_VS); P.down = new Program('down', S.DOWN_FS); P.up = new Program('up', S.UP_FS); P.final = new Program('final', S.FINAL_FS); P.copy = new Program('copy', S.COPY_FS); P.cau = new Program('caustic', S.CAUSTIC_FS); P.grd = new Program('ground', W.GROUND_FS, W.GROUND_VS); P.gsh = new Program('gshadow', W.GSHADOW_FS, W.GSHADOW_VS);
+    P.gbuf = new Program('gbuffer', S.GBUF_FS, S.GBUF_VS, LT); P.shadow = new Program('shadow', S.SHADOW_FS, S.SHADOW_VS); P.gsk = new Program('gbufskin', S.GBUF_FS, S.GBUF_VS, '#define SKIN\n' + LT); P.ssk = new Program('shadowskin', S.SHADOW_FS, S.SHADOW_VS, '#define SKIN\n'); P.ao = new Program('ao', S.AO_FS); P.aob = new Program('aoblur', S.AOBLUR_FS); P.fog = new Program('fog', S.FOG_FS, undefined, `#define TAPS 10\n#define STEPS ${this.q.fog}\n`); P.fogup = new Program('fogup', S.FOGUP_FS, undefined, LT);
+    P.light = new Program('light', S.LIGHT_FS, undefined, this.q.lite ? '#define TAPS 4\n' : '#define TAPS 10\n'); P.pl = new Program('points', S.PL_FS, S.PL_VS); P.taa = new Program('taa', S.TAA_FS, undefined, LT); P.fx = new Program('fx', S.FX_FS, S.FX_VS); P.dist = new Program('distort', S.DIST_FS, S.DIST_VS); P.down = new Program('down', S.DOWN_FS); P.up = new Program('up', S.UP_FS); P.final = new Program('final', S.FINAL_FS, undefined, LT); P.copy = new Program('copy', S.COPY_FS); P.cau = new Program('caustic', S.CAUSTIC_FS); P.grd = new Program('ground', W.GROUND_FS, W.GROUND_VS, LT); P.gsh = new Program('gshadow', W.GSHADOW_FS, W.GSHADOW_VS);
   }
   async init(assets, tick = () => { }) {
     this.loadMeshes(assets); await tick(0.15);
@@ -55,7 +55,7 @@ export class Renderer {
   }
   async makeTextures(tick) {
     const { det, fire } = this.q, p = this.p, mip = s => floor(Math.log2(s)) + 1, one = async (pr, t, u, o) => { const f = fbo([t], null, o); target(f); pr.use(u); tri(); freeFbo(f); gl.flush(); await tick(.75); }; blend(null); gl.disable(gl.DEPTH_TEST);
-    this.det = tex(det, det, 'rgba8', { layers: 8, mips: mip(det), wrap: 'repeat', filter: 'mip', aniso: 4 }); const H = tex(det, det, 'rgba16f', { wrap: 'repeat' });
+    this.det = tex(det, det, 'rgba8', { layers: 8, mips: mip(det), wrap: 'repeat', filter: 'mip', aniso: this.q.lite ? 1 : 4 }); const H = tex(det, det, 'rgba16f', { wrap: 'repeat' });
     for (let l = 0; l < 8; l++) { await one(p.detH, H, { uL: l }); await one(p.detN, this.det, { uH: H, uL: l, uN: det }, { layer: l }); } gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.det.t); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); freeTex(H);
     this.envT = tex(256, 256, 'rgba16f', { mips: 7, filter: 'mip' }); for (let m = 0; m < 7; m++) await one(p.env, this.envT, { uR: m / 6 }, { mip: m });
     this.fire = tex(fire, fire, 'rgba8', { layers: 2 }); for (let l = 0; l < 2; l++) await one(p.fire, this.fire, { uSeed: l + 1 }, { layer: l });
@@ -75,7 +75,7 @@ export class Renderer {
     if (this.T) { for (const k in this.T) freeTex(this.T[k]); for (const k in this.F) freeFbo(this.F[k]); for (const b of this.bl) { freeTex(b.t); freeFbo(b.f); } } const hw = (w + 1) >> 1, hh = (h + 1) >> 1;
     const T = this.T = { g0: tex(w, h, 'rgba8', { filter: 'nearest' }), g1: tex(w, h, 'rgba16f', { filter: 'nearest' }), g2: tex(w, h, 'r11g11b10', { filter: 'nearest' }), vel: tex(w, h, 'rg16f', { filter: 'nearest' }), d: tex(w, h, 'd32', { filter: 'nearest' }), ao0: tex(hw, hh, 'rg16f'), ao1: tex(hw, hh, 'rg16f'), fog: tex(hw, hh, 'rgba16f'), lit: tex(w, h, 'rgba16f'), h0: tex(w, h, 'rgba16f'), h1: tex(w, h, 'rgba16f'), hdr: tex(w, h, 'rgba16f'), ds: tex(hw, hh, 'rg16f') };
     this.F = { g: fbo([T.g0, T.g1, T.g2, T.vel], T.d), ao0: fbo([T.ao0]), ao1: fbo([T.ao1]), fog: fbo([T.fog]), lit: fbo([T.lit]), h0: fbo([T.h0]), h1: fbo([T.h1]), hdr: fbo([T.hdr]), ds: fbo([T.ds]) };
-    this.bl = []; let bw = hw, bh = hh; for (let i = 0; i < 7 && min(bw, bh) > 4; i++) { const t = tex(bw, bh, 'rgba16f'); this.bl.push({ t, f: fbo([t]), w: bw, h: bh }); bw = (bw + 1) >> 1; bh = (bh + 1) >> 1; } this.reset = true;
+    this.bl = []; let bw = this.q.lite ? (hw + 1) >> 1 : hw, bh = this.q.lite ? (hh + 1) >> 1 : hh; for (let i = 0; i < 7 && min(bw, bh) > 4; i++) { const t = tex(bw, bh, 'rgba16f'); this.bl.push({ t, f: fbo([t]), w: bw, h: bh }); bw = (bw + 1) >> 1; bh = (bh + 1) >> 1; } this.reset = true;
   }
   // ---------------------------------------------------------------- submission
   begin() { for (const k in this.meshes) this.meshes[k].n = 0; this.fxN[0] = this.fxN[1] = this.fxN[2] = 0; this.lN = 0; this.dN = 0; this.bN = 0; }
@@ -118,9 +118,9 @@ export class Renderer {
     target(this.shF); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); blend(null); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.6, 3); gl.disable(gl.CULL_FACE); p.shadow.use({ uVP: this.SVP, uTime: time }); this.drawMeshes(p.shadow, true); p.ssk.use({ uVP: this.SVP, uTime: time }); this.drawMeshes(p.ssk, true, true); if (this.gr) { p.gsh.use({ uVP: this.SVP }); this.drawGround(p.gsh, false); } gl.disable(gl.POLYGON_OFFSET_FILL);
     // g-buffer
     target(F.g); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.clearBufferfv(gl.COLOR, 1, [0, 0, 1, 0]); gl.clearBufferfv(gl.COLOR, 2, [0, 0, 0, 0]); gl.clearBufferfv(gl.COLOR, 3, [0, 0, 0, 0]); gl.clearBufferfv(gl.DEPTH, 0, [1]); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
-    p.gbuf.use({ uVP: this.VP, uVPn: this.VPn, uPVP: this.PVP, uTime: time, uDet: this.det, uNoise: this.noise, uCam: cam.eye }); this.drawMeshes(p.gbuf, false); p.gsk.use({ uVP: this.VP, uVPn: this.VPn, uPVP: this.PVP, uTime: time, uDet: this.det, uNoise: this.noise, uCam: cam.eye }); this.drawMeshes(p.gsk, false, true); if (this.gr) { gl.disable(gl.CULL_FACE); p.grd.use({ uVP: this.VP, uVPn: this.VPn, uPVP: this.PVP, uTime: time, uDet: this.det, uNoise: this.noise, uCam: cam.eye, uWet: E.wet || 0, uNight: E.night || 0, uScr: E.scroll || 0 }); this.drawGround(p.grd, true); } gl.disable(gl.CULL_FACE); gl.disable(gl.DEPTH_TEST); gl.depthMask(false);
+    p.gbuf.use({ uVP: this.VP, uVPn: this.VPn, uPVP: this.PVP, uTime: time, uDet: this.det, uNoise: this.noise, uCam: cam.eye }); this.drawMeshes(p.gbuf, false); p.gsk.use({ uVP: this.VP, uVPn: this.VPn, uPVP: this.PVP, uTime: time, uDet: this.det, uNoise: this.noise, uCam: cam.eye }); this.drawMeshes(p.gsk, false, true); if (this.gr) { gl.disable(gl.CULL_FACE); if (this.q.lite) { gl.colorMask(false, false, false, false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 2); p.gsh.use({ uVP: this.VP }); this.drawGround(p.gsh, true); gl.disable(gl.POLYGON_OFFSET_FILL); gl.colorMask(true, true, true, true); } p.grd.use({ uVP: this.VP, uVPn: this.VPn, uPVP: this.PVP, uTime: time, uDet: this.det, uNoise: this.noise, uCam: cam.eye, uWet: E.wet || 0, uNight: E.night || 0, uScr: E.scroll || 0 }); this.drawGround(p.grd, true); } gl.disable(gl.CULL_FACE); gl.disable(gl.DEPTH_TEST); gl.depthMask(false);
     // occlusion
-    target(F.ao0); if (this.q.ao) { p.ao.use({ uD: T.d, uN: T.g1, uIVP: this.IVP, uPx: px, uZ: Z, uF: 0.5 / Math.tan(cam.fov / 2), uFrame: fr }); tri(); target(F.ao1); p.aob.use({ uT: T.ao0, uDir: [2 / w, 0] }); tri(); target(F.ao0); p.aob.set({ uT: T.ao1, uDir: [0, 2 / h] }); tri(); } else { p.ao.use({ uD: T.d, uN: T.g1, uIVP: this.IVP, uPx: px, uZ: Z, uF: 0, uFrame: fr }); tri(); }
+    target(F.ao0); if (this.q.ao) { p.ao.use({ uD: T.d, uN: T.g1, uIVP: this.IVP, uPx: px, uZ: Z, uF: 0.5 / Math.tan(cam.fov / 2), uFrame: fr }); tri(); target(F.ao1); p.aob.use({ uT: T.ao0, uDir: [2 / w, 0] }); tri(); target(F.ao0); p.aob.set({ uT: T.ao1, uDir: [0, 2 / h] }); tri(); } else if (this.q.lite) { gl.clearBufferfv(gl.COLOR, 0, [1, 50, 0, 0]); } else { p.ao.use({ uD: T.d, uN: T.g1, uIVP: this.IVP, uPx: px, uZ: Z, uF: 0, uFrame: fr }); tri(); }
     // volumetric light
     const sh = { uSh: this.sh, uSVP: this.SVP, uShT: 1 / this.shN }; target(F.fog); p.fog.use(Object.assign({ uD: T.d, uNoise: this.noise, uIVP: this.IVP, uCam: cam.eye, uFogA: E.fogA, uFogK: E.fogK, uFog: E.fog, uTime: time, uFrame: fr, uWind: E.wind || [1, 0.3], uL: L }, sh, water)); tri();
     // surfaces lit by sun, fill, sky
