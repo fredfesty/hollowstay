@@ -2,9 +2,9 @@
 const Q = typeof location === 'undefined' ? '' : location.search;
 export const canvas = document.getElementById('view');
 // the context is created when the page loads, so every module can simply import `gl`
-export const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: /[?&](test|keep)/.test(Q) });
+export const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: /[?&](test|keep)/.test(Q) }) || canvas.getContext('webgl2', { antialias: false, alpha: false });
 export const caps = { ok: !!gl, err: '' };
-if (!gl) caps.err = 'This game needs WebGL 2. Please open it in a recent Chrome, Edge or Firefox with graphics acceleration switched on.';
+if (!gl) caps.err = 'The browser would not start 3D graphics (WebGL 2).\n\n1. Close every browser window, open it again, and come back here. This is often enough.\n2. If not: open the browser settings, search for "graphics acceleration", switch it on, and relaunch.\n3. If not: restart the computer, or try another browser.';
 else if (!gl.getExtension('EXT_color_buffer_float')) { caps.ok = false; caps.err = 'This graphics chip cannot draw to HDR textures, which the game needs.'; }
 else {
   gl.getExtension('OES_texture_float_linear'); gl.getExtension('EXT_float_blend');
