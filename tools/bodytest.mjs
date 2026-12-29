@@ -1,0 +1,23 @@
+// Checks every movement in small rooms. node tools/bodytest.mjs
+import { Body, Room, STEP } from '../src/sim/body.js';
+const B = (x0, z0, x1, z1, o = {}) => ({ x0, z0, x1, z1, ...o }); let bad = 0, n = 0; const ok = (name, c, info = '') => { n++; if (!c) bad++; console.log((c ? 'ok   ' : 'FAIL ') + name + ' ' + info); };
+// script: list of [seconds, input]
+function run(solids, x, z, script, face = 1) { const R = new Room(solids), b = new Body(x, z, face), seen = [], ev = []; for (const [s, I] of script) { for (let i = 0; i < Math.round(s / STEP); i++) { b.step(R, { x: 0, ...I, J: I.J && i === 0 }); if (seen.at(-1) !== b.st) seen.push(b.st); ev.push(...b.ev.splice(0)); if (!Number.isFinite(b.x + b.z)) throw new Error('not a number'); } } return { b, seen, ev }; }
+const flat = B(-50, -2, 50, 0); let r;
+r = run([flat], 0, 0, [[1, { x: 1 }]]); ok('walk', r.b.st === 'walk' && r.b.x > 2.5 && r.b.x < 3.6, r.b.x.toFixed(2));
+r = run([flat], 0, 0, [[1, { x: 1, run: 1 }], [.6, {}]]); ok('run and stop', r.b.st === 'idle' && r.b.x > 7, r.b.x.toFixed(2));
+r = run([flat], 0, 0, [[.8, { x: 1, run: 1 }], [.1, { x: 1, run: 1, J: 1 }], [1.2, { x: 1, run: 1 }]]); ok('running leap', r.seen.includes('jump') && r.b.st === 'run', r.seen.join());
+const gap = [B(-50, -2, 0, 0), B(6.5, -2, 50, 0)], leapFrom = at => { const R = new Room(gap), b = new Body(-9, 0), seen = []; let j = false; for (let i = 0; i < 180; i++) { const J = !j && b.x >= at; j = j || J; b.step(R, { x: 1, run: 1, J }); if (seen.at(-1) !== b.st) seen.push(b.st); } return { b, seen }; };
+r = leapFrom(-.1); ok('leap clean over a wide gap', r.b.z === 0 && r.b.x > 8 && !r.seen.includes('hang'), r.seen.join()); r = leapFrom(-1.4); ok('a leap taken too early is saved by the hands', r.b.z === 0 && r.b.x > 6.5 && r.seen.includes('hang'), r.seen.join());
+const stepUp = [flat, B(4, 0, 12, 5.4)]; r = run(stepUp, 3.4, 0, [[.05, { J: 1 }], [.7, {}], [1.2, { up: 1 }]]); ok('jump up, catch, climb', r.b.z === 5.4, r.seen.join());
+r = run([flat, B(4, 0, 12, 7)], 3.4, 0, [[.05, { J: 1 }], [2, { up: 1 }]]); ok('too high to reach', r.b.z === 0, r.seen.join());
+r = run(stepUp, 4.7, 5.4, [[1.2, { down: 1 }]], -1); ok('lower over the edge and let go', r.seen.includes('down') && r.seen.includes('hang') && r.b.z === 0 && !r.b.hurt, r.seen.join());
+r = run(stepUp, 4.7, 5.4, [[.7, { down: 1 }], [1, {}]], -1); ok('stay hanging', r.b.st === 'hang', r.seen.join());
+r = run([flat], 0, 0, [[.7, { x: 1, run: 1 }], [.7, { x: 1, run: 1, down: 1 }], [.3, {}]]); ok('roll out of a run', r.seen.includes('roll') && r.b.st === 'idle', r.seen.join());
+const low = [flat, B(5, 1.8, 9, 8)]; r = run(low, 3, 0, [[.1, { down: 1 }], [.7, { down: 1, x: 1, J: 1 }], [.1, { down: 1 }], [.7, { down: 1, x: 1, J: 1 }], [.4, {}]]); ok('roll under a low gap', r.b.x > 9, r.b.x.toFixed(2)); r = run(low, 3, 0, [[.1, { down: 1 }], [.7, { down: 1, x: 1, J: 1 }], [1, {}]]); ok('cannot stand up inside it', r.b.low && r.b.st === 'crouch');
+r = run([B(-50, -2, 0, 0), B(-50, -30, 50, -14)], -2, 0, [[2, { x: 1 }]]); ok('a walk stops at the edge', r.b.z === 0, r.b.x.toFixed(2)); r = run([B(-50, -2, 0, 0), B(-50, -30, 50, -9)], -2, 0, [[2.2, { x: 1, run: 1 }]]); ok('a long fall hurts', r.b.hurt === 1 && r.b.z === -9); r = run([B(-50, -2, 0, 0), B(-50, -30, 50, -16)], -2, 0, [[3, { x: 1, run: 1 }]]); ok('a very long fall kills', r.b.hurt === 99);
+r = run([flat], 0, 0, [[.6, { x: 1, run: 1 }], [.5, { x: -1, run: 1 }]]); ok('turn round', r.seen.includes('turn') && r.b.face === -1, r.seen.join());
+r = run([flat], 0, 0, [[.1, { J: 1, x: 1 }], [.55, {}], [.12, { J: 1 }], [.2, {}]]); ok('early press is remembered', r.ev.filter(e => e.e === 'jump').length === 2, r.ev.map(e => e.e).join());
+// random keys must never push anyone into a wall
+let s = 7; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647, maze = [flat, B(-51, 0, -50, 40), B(50, 0, 51, 40), ...Array.from({ length: 26 }, (_, i) => { const x = -46 + i * 3.6, h = 1 + rnd() * 11; return B(x, h, x + 1.5 + rnd() * 4, h + .5 + rnd() * 1.4); })]; let stuck = 0; { const R = new Room(maze), b = new Body(-48, 0); let I = {}; for (let i = 0; i < 400000; i++) { if (rnd() < .06) I = { x: [-1, 0, 1, 1][rnd() * 4 | 0], run: rnd() < .6, up: rnd() < .3, down: rnd() < .22 }; b.step(R, { ...I, J: rnd() < .03 }); b.ev.length = 0; if (!['climb', 'down', 'hang'].includes(b.st) && R.hit(b.x - .4, b.z + .05, b.x + .4, b.z + b.h - .05)) stuck++; if (b.z < -.01) stuck++; } } ok('400,000 random steps, never inside a wall', stuck === 0, stuck);
+console.log(`${n - bad} of ${n} passed`); process.exit(bad ? 1 : 0);
