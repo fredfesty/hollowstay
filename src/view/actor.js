@@ -3,7 +3,7 @@ import { RIGS, solve, skin, tail, bind, weights, PN, xp } from './rig.js';
 import { sample, gait, guard, stand, mirror, ovh } from './anim.js';
 import { trs, mulT, sin, cos, exp, lerp, wrapA, max, min, PI, sat } from '../core/math.js';
 // which part of a model swings loose: distance test in model space, 0 fixed .. 1 fully loose
-const TAILS = { odile: p => coat(p, 1.64, .98), bailiff: p => coat(p, 1.70, .84) };
+const TAILS = { odile: p => coat(p, 1.64, .98), bailiff: p => coat(p, 1.70, .84), second: p => coat(p, 1.78, .80) };
 const coat = (p, top, bot) => p[2] < top && p[2] > bot && p[0] < .05 ? sat((top - p[2]) / (top - bot)) * sat((.05 - p[0]) * 5) * .85 : 0;
 export const skinOf = name => { const k = name.slice(2); if (!name.startsWith('c_') || !RIGS[k]) return null; return m => weights(RIGS[k], m.pos, m.n, m.b0 || m.bb.slice(0, 3), [m.bb[3] - m.bb[0], m.bb[4] - m.bb[1], m.bb[5] - m.bb[2]], TAILS[k]); };
 const tmp = new Float64Array(PN), tmp2 = new Float64Array(PN);

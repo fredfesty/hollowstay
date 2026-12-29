@@ -7,6 +7,8 @@ const S = (o = {}) => Object.assign({}, base, o);
 export const RIGS = {
   odile: S({ hip: 1.62, sp: 1.80, sh: 2.50, nk: 2.70, sw: .43, th: .745, sn: .72, ua: .58, fa: .55, tail: { p: 0, j: [-.16, 0, 1.62], d: [-.18, 0, -1], l: .62 } }),
   bailiff: S({ hip: 1.66, sp: 1.84, sh: 2.60, nk: 2.80, sw: .52, th: .765, sn: .735, ua: .62, fa: .58, tail: { p: 0, j: [-.16, 0, 1.66], d: [-.12, 0, -1], l: .8 } }),
+  weigh: S({ hip: 1.66, sp: 1.92, sh: 3.04, nk: 3.18, nx: .12, sw: .80, ua: .76, fa: .74, hw: .36, th: .75, sn: .73, an: .18, A: .64, hand: 1.4 }), second: S({ hip: 1.74, sp: 1.92, sh: 2.70, nk: 2.92, sw: .47, ua: .64, fa: .60, th: .81, sn: .77, tail: { p: 0, j: [-.16, 0, 1.74], d: [-.15, 0, -1], l: .9 } }),
+  nessa: S({ sw: .44 }), quist: S({ sw: .54, hw: .25, ua: .58, fa: .54 }), ansel: S({ hip: 1.52, sp: 1.70, sh: 2.36, nk: 2.54, nx: .10, sw: .42, th: .70, sn: .67 }), venn: S({ hip: 1.72, sp: 1.90, sh: 2.64, nk: 2.86, sw: .42, ua: .62, fa: .58, th: .80, sn: .76 }), tib: S({ hip: 1.05, sp: 1.18, sh: 1.66, nk: 1.78, sw: .32, ua: .40, fa: .38, th: .47, sn: .44, hw: .16 }),
   porter: S({ hip: 1.60, sp: 1.84, sh: 2.86, nk: 3.0, nx: .1, sw: .72, ua: .70, fa: .68, hw: .32, th: .72, sn: .70, an: .18, A: .66, hand: 1.3 }),
 };
 const inv = m => { const [a, b, c, x, d, e, f, y, g, h, i, z] = m; return [a, d, g, -(a * x + d * y + g * z), b, e, h, -(b * x + e * y + h * z), c, f, i, -(c * x + f * y + i * z)]; };
